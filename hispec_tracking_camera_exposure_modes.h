@@ -24,34 +24,6 @@ namespace Camera {
 
   class HispecTrackingCamera;
 
-  /** @brief  CPU and scheduling for one camera thread, from the .cfg */
-  struct ThreadPlacement {
-    static constexpr int ANY_CPU = -1;
-    static constexpr int NOT_REALTIME = 0;
-
-    int cpu{ANY_CPU};                //!< core to pin to; ANY_CPU keeps the inherited affinity
-    int rt_priority{NOT_REALTIME};   //!< SCHED_FIFO priority; NOT_REALTIME keeps SCHED_OTHER
-
-    /** @brief  false when the .cfg asked for nothing, so placement is skipped entirely */
-    bool is_configured() const { return cpu != ANY_CPU || rt_priority != NOT_REALTIME; }
-  };
-
-  /** @brief  "cpu 4, real-time priority 80 (SCHED_FIFO)" style summary for the log */
-  std::string describe_placement(const ThreadPlacement &placement);
-
-  /**
-   * @brief      name the calling thread and apply its CPU and scheduling
-   * @param[in]  name       thread name for ps/top, at most 15 characters
-   * @param[in]  placement  where and how to run
-   * @details    Called by the thread on itself at entry rather than by its
-   *             creator on native_handle(), so it has no window running unplaced
-   *             and covers threads this module does not create (do_expose()).
-   *             A refusal (EPERM without CAP_SYS_NICE or RLIMIT_RTPRIO) is
-   *             logged and the thread runs unplaced: degraded timing is better
-   *             than no frames. An unconfigured placement only names the thread.
-   */
-  void place_current_thread(const char* name, const ThreadPlacement &placement);
-
   // Shared base: owns the frame queue and the consumer; subclasses implement
   // only the producer (image_acquisition_thread).
   class ExposureModeHispecTrackingBase : public ExposureModeTemplate<Camera::ArchonInterface> {
@@ -76,8 +48,6 @@ namespace Camera {
        *           thread pair per call -- per frame, in freerun. This spawns one
        *           producer and one consumer for the whole session and returns,
        *           so no thread is created per frame and no caller is parked.
-       *           Both are real thread objects, so priority and CPU affinity can
-       *           be set on each.
        *
        *           Ends on abort, or on a producer error. Reap with stop_freerun().
        */

@@ -11,8 +11,6 @@ Alongside the {core}`core keys <configuration/>`, this module reads its own:
 | `REFPIX_AMP` | `AM52` | Amplifier reading the reference channel. Its tapline moves with the camera mode, so `REFPXAMP` is looked up per mode. |
 | `PIXEL_TIME_USEC` | `7.0` | Pixel time, used only when the ACF has neither `tpix` nor `SHD2` |
 | `READOUT_MARGIN_MSEC` | `5000` | Slack added to the per-frame readout deadline |
-| `ACQUISITION_THREAD` | unset | `<cpu\|any>[,<priority>]` for the Archon reader thread |
-| `PROCESSING_THREAD` | unset | `<cpu\|any>[,<priority>]` for the thread feeding SHM and FITS |
 
 ## Readout deadline
 
@@ -22,12 +20,6 @@ is reported lost. The pixel time comes from the ACF, in 10 ns ticks: the `tpix` 
 selected mode, else the global `tpix`, else the CDS sample end `SHD2`, which falls short of the full
 pixel. Without any of them it is `PIXEL_TIME_USEC`. `PIXEL_TIME_USEC` must be positive and `READOUT_MARGIN_MSEC` non-negative; a
 non-numeric value fails startup.
-
-## Thread placement
-
-A priority runs the thread `SCHED_FIFO`, which needs `CAP_SYS_NICE`
-(`sudo setcap cap_sys_nice+ep bin/camerad`) or a non-zero `RLIMIT_RTPRIO`. Out-of-range values fail
-startup. If the kernel refuses at runtime, the refusal is logged and the thread runs unplaced.
 
 ## Fixed values
 

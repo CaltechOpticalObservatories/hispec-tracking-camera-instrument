@@ -66,11 +66,6 @@ namespace Camera {
       /** @brief  seconds to clock out one amplifier region in the selected mode */
       double frame_readout_sec() const;
 
-      // Applied by each thread to itself on entry, so freerun and do_expose()
-      // threads are placed the same way
-      const ThreadPlacement& acquisition_placement() const { return acquisition_thread_placement; }
-      const ThreadPlacement& processing_placement() const { return processing_thread_placement; }
-
     private:
       // The reference channel's tapline moves with the mode, its amp does not
       static constexpr const char* DEFAULT_REFPIX_AMP = "AM52";
@@ -129,9 +124,6 @@ namespace Camera {
       // Readout deadline model, from the .cfg since it varies per system
       double pixel_time_usec{0.0};
       double readout_margin_msec{0.0};
-
-      ThreadPlacement acquisition_thread_placement;
-      ThreadPlacement processing_thread_placement;
 
       bool is_freerunning{false};
       std::atomic<bool> is_freerun_active{false};  //!< true while the background freerun loop is running

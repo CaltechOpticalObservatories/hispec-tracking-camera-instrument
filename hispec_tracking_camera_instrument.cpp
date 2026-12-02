@@ -1,15 +1,11 @@
 #include "hispec_tracking_camera_instrument.h"
 #include "hispec_tracking_camera_exposure_modes.h"
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <iomanip>
 #include <iterator>
 #include <optional>
 #include <vector>
-#include <sched.h>
-#include <string_view>
-#include <unistd.h>
 
 namespace Camera {
 
@@ -47,57 +43,6 @@ namespace Camera {
       }
       catch (const std::exception &) { }  // unparsable, so the next source decides
       return std::nullopt;
-    }
-
-    constexpr std::string_view ANY_CPU_TOKEN = "any";
-    constexpr std::string_view WHITESPACE = " \t";
-
-    std::string_view trim(std::string_view text) {
-      const auto first = text.find_first_not_of(WHITESPACE);
-      if (first == std::string_view::npos) return {};
-      return text.substr(first, text.find_last_not_of(WHITESPACE) - first + 1);
-    }
-
-    // Whole-token integer: std::stoi would read "4x" as 4
-    std::optional<int> parse_int(std::string_view text) {
-      int value = 0;
-      const char* end = text.data() + text.size();
-      const auto [stop, status] = std::from_chars(text.data(), end, value);
-      if (status != std::errc{} || stop != end) return std::nullopt;
-      return value;
-    }
-
-    // Parse "<cpu|any>[,<SCHED_FIFO priority>]". Rejects at startup what the
-    // kernel would refuse when the thread starts, where it can only be logged.
-    ThreadPlacement parse_placement(const std::string &param, const std::string &arg) {
-      const auto invalid = [&](const std::string &why) {
-        return std::runtime_error(param+"="+arg+": "+why+", expected <cpu|any>[,<priority>]");
-      };
-      const std::string_view text(arg);
-      const auto comma = text.find(',');
-      const auto cpu_text = trim(text.substr(0, comma));
-      ThreadPlacement placement;
-
-      if (cpu_text != ANY_CPU_TOKEN) {
-        const long num_cpus = sysconf(_SC_NPROCESSORS_CONF);
-        const auto cpu = parse_int(cpu_text);
-        if (!cpu || *cpu < 0 || *cpu >= num_cpus) {
-          throw invalid("cpu must be \"any\" or {0:"+std::to_string(num_cpus-1)+"}");
-        }
-        placement.cpu = *cpu;
-      }
-
-      if (comma != std::string_view::npos) {
-        const int min_priority = sched_get_priority_min(SCHED_FIFO);
-        const int max_priority = sched_get_priority_max(SCHED_FIFO);
-        const auto priority = parse_int(trim(text.substr(comma + 1)));
-        if (!priority || *priority < min_priority || *priority > max_priority) {
-          throw invalid("priority must be {"+std::to_string(min_priority)+":"+
-                        std::to_string(max_priority)+"}");
-        }
-        placement.rt_priority = *priority;
-      }
-      return placement;
     }
   }
 
@@ -242,13 +187,6 @@ namespace Camera {
       const auto &arg   = this->configfile.arg[row];
       if (param=="REFPIX_AMP" && !arg.empty()) {
         this->refpix_amp = arg;
-        continue;
-      }
-      if (param=="ACQUISITION_THREAD" || param=="PROCESSING_THREAD") {
-        auto &placement = (param=="ACQUISITION_THREAD") ? this->acquisition_thread_placement
-                                                        : this->processing_thread_placement;
-        placement = parse_placement(param, arg);
-        logwrite(function, param + ": " + describe_placement(placement));
         continue;
       }
       try {
@@ -501,7 +439,6 @@ namespace Camera {
                    "in the loaded ACF");
       }
       
-      // Spawn priority and cpu core pinned processing and consumer threads for freerun mode
       logwrite(function, "freerun mode: starting continuous exposure loop");
       mode->is_freerun.store(true);
 
