@@ -14,7 +14,6 @@
 #include <iomanip>
 #include <memory>
 #include <pthread.h>
-#include <sched.h>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -120,7 +119,8 @@ namespace Camera {
   static constexpr int DEFAULT_FRAME_WAIT_MSEC = 15000;
   static constexpr int FRAME_POLL_USEC = 1000;
 
-  // Shown by ps -L and top -H; Linux caps thread names at 15 characters
+  // Shown by ps -L and top -H; Linux caps thread names at 15 characters.
+  // Tools outside camerad find these threads by name, so treat them as an interface
   static constexpr const char* ACQUISITION_THREAD_NAME = "camerad:acq";
   static constexpr const char* PROCESSING_THREAD_NAME  = "camerad:proc";
 
@@ -128,85 +128,12 @@ namespace Camera {
     return ((n + BLOCK_LEN - 1) / BLOCK_LEN) * BLOCK_LEN;
   }
 
-
-  /***** Camera::describe_placement *******************************************/
-  std::string describe_placement(const ThreadPlacement &placement) {
-    const std::string cpu = placement.cpu == ThreadPlacement::ANY_CPU
-                          ? "any cpu" : "cpu " + std::to_string(placement.cpu);
-    const std::string policy = placement.rt_priority == ThreadPlacement::NOT_REALTIME
-                             ? "normal scheduling (SCHED_OTHER)"
-                             : "real-time priority " + std::to_string(placement.rt_priority) + " (SCHED_FIFO)";
-    return cpu + ", " + policy;
-  }
-  /***** Camera::describe_placement *******************************************/
-
-
-  // pthread_* return the error number rather than setting errno
-  static int pin_to_cpu(pthread_t thread, int cpu) {
-    cpu_set_t cpus;
-    CPU_ZERO(&cpus);
-    CPU_SET(cpu, &cpus);
-    return pthread_setaffinity_np(thread, sizeof(cpus), &cpus);
+  // Called by each thread on itself at entry, so the pair do_expose() starts
+  // is named as well as the freerun pair this module starts
+  static void name_current_thread(const char* name) {
+    pthread_setname_np(pthread_self(), name);
   }
 
-  static int make_realtime(pthread_t thread, int priority) {
-    sched_param param{};
-    param.sched_priority = priority;
-    return pthread_setschedparam(thread, SCHED_FIFO, &param);
-  }
-
-  // Read back from the kernel, so the log reports the outcome, not the request
-  static ThreadPlacement current_placement(pthread_t thread) {
-    ThreadPlacement placement;
-    cpu_set_t cpus;
-    if (pthread_getaffinity_np(thread, sizeof(cpus), &cpus) == 0 && CPU_COUNT(&cpus) == 1) {
-      for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
-        if (CPU_ISSET(cpu, &cpus)) { placement.cpu = cpu; break; }
-      }
-    }
-    int policy = SCHED_OTHER;
-    sched_param param{};
-    if (pthread_getschedparam(thread, &policy, &param) == 0 && policy == SCHED_FIFO) {
-      placement.rt_priority = param.sched_priority;
-    }
-    return placement;
-  }
-
-
-  /***** Camera::place_current_thread *****************************************/
-  /**
-   * @brief  name the calling thread and apply its CPU and scheduling
-   * @details  Logs one line per thread: where it runs, plus why any part of
-   *           the request was refused.
-   */
-  void place_current_thread(const char* name, const ThreadPlacement &placement) {
-    const std::string function("Camera::place_current_thread");
-    const pthread_t self = pthread_self();
-
-    pthread_setname_np(self, name);
-    if (!placement.is_configured()) return;
-
-    std::string refusals;
-    if (placement.cpu != ThreadPlacement::ANY_CPU) {
-      if (const int error_number = pin_to_cpu(self, placement.cpu)) {
-        refusals += "; cpu " + std::to_string(placement.cpu) + " refused: " +
-                    std::strerror(error_number);
-      }
-    }
-    if (placement.rt_priority != ThreadPlacement::NOT_REALTIME) {
-      if (const int error_number = make_realtime(self, placement.rt_priority)) {
-        refusals += "; real-time priority " + std::to_string(placement.rt_priority) +
-                    " refused: " + std::strerror(error_number) +
-                    " (grant camerad CAP_SYS_NICE, or raise the user's RLIMIT_RTPRIO to " +
-                    std::to_string(placement.rt_priority) + ")";
-      }
-    }
-
-    const std::string status = std::string(name) + " running on " +
-                               describe_placement(current_placement(self));
-    logwrite(function, refusals.empty() ? status : "WARNING " + status + refusals);
-  }
-  /***** Camera::place_current_thread *****************************************/
   // Long enough that a frame still in flight arrives, short enough that the
   // end of a stopped stream is not mistaken for a stall
   static constexpr int DRAIN_QUIET_MSEC = 500;
@@ -695,8 +622,7 @@ namespace Camera {
    */
   void ExposureModeHispecTrackingBase::process_frames(bool continuous) {
     const std::string function("Camera::ExposureModeHispecTrackingBase::process_frames");
-    place_current_thread(PROCESSING_THREAD_NAME,
-                         static_cast<HispecTrackingCamera*>(this->interface)->processing_placement());
+    name_current_thread(PROCESSING_THREAD_NAME);
     if (this->is_debug) { logwrite(function, continuous ? "enter (continuous)" : "enter"); }
 
     // whichever flag ends this loop, in this mode
@@ -785,8 +711,7 @@ namespace Camera {
     this->stop_consumer.store(false);
     this->session_running.store(true);
 
-    // One consumer and one producer for the whole session. Both are members, so
-    // priority and CPU affinity can be applied to either via native_handle().
+    // One consumer and one producer for the whole session
     this->consumer_thread = std::thread([this]() { this->process_frames(true); });
 
     this->producer_thread = std::thread([this]() {
@@ -840,7 +765,7 @@ namespace Camera {
     const std::string function("Camera::ExposureModeHispecTrackingDefault::image_acquisition_thread");
     auto* hispec = static_cast<HispecTrackingCamera*>(this->interface);
     auto* controller = hispec->controller;
-    place_current_thread(ACQUISITION_THREAD_NAME, hispec->acquisition_placement());
+    name_current_thread(ACQUISITION_THREAD_NAME);
 
     if (controller->selectedmode.empty()) {
       hispec->log_error(function, "no camera mode selected",
@@ -998,7 +923,7 @@ namespace Camera {
     const std::string function("Camera::ExposureModeHispecTrackingAutofetch::image_acquisition_thread");
     auto* hispec = static_cast<HispecTrackingCamera*>(this->interface);
     auto* controller = hispec->controller;
-    place_current_thread(ACQUISITION_THREAD_NAME, hispec->acquisition_placement());
+    name_current_thread(ACQUISITION_THREAD_NAME);
 
     if (controller->selectedmode.empty()) {
       logwrite(function, "ERROR no mode selected");
