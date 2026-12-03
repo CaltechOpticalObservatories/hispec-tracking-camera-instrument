@@ -47,6 +47,11 @@ While autofetch or a freerun readout is streaming, the main Archon connection ca
 this module makes in that state, including `freerun`, `abort` and disabling autofetch, go over the
 controller's control connection instead, so their replies are not lost behind frame data.
 
+Each acquisition runs on two threads, named so that `ps -L` and `top -H` show them: `camerad:acq`
+reads frames from the Archon and `camerad:proc` passes each one to shared memory and FITS. A counted
+`expose` starts a new pair and joins it before returning; freerun keeps one pair for the whole
+session.
+
 `abort` during freerun returns once both threads have joined, so freerun can be restarted straight
 away.
 

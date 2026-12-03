@@ -276,14 +276,6 @@ paths on the development machine; set them for yours.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">5000</span></code></p></td>
 <td><p>Slack added to the per-frame readout deadline</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ACQUISITION_THREAD</span></code></p></td>
-<td><p>unset</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;cpu|any&gt;[,&lt;priority&gt;]</span></code> for the Archon reader thread</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">PROCESSING_THREAD</span></code></p></td>
-<td><p>unset</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;cpu|any&gt;[,&lt;priority&gt;]</span></code> for the thread feeding SHM and FITS</p></td>
-</tr>
 </tbody>
 </table>
 </div>
@@ -295,12 +287,6 @@ is reported lost. The pixel time comes from the ACF, in 10 ns ticks: the <code c
 selected mode, else the global <code class="docutils literal notranslate"><span class="pre">tpix</span></code>, else the CDS sample end <code class="docutils literal notranslate"><span class="pre">SHD2</span></code>, which falls short of the full
 pixel. Without any of them it is <code class="docutils literal notranslate"><span class="pre">PIXEL_TIME_USEC</span></code>. <code class="docutils literal notranslate"><span class="pre">PIXEL_TIME_USEC</span></code> must be positive and <code class="docutils literal notranslate"><span class="pre">READOUT_MARGIN_MSEC</span></code> non-negative; a
 non-numeric value fails startup.</p>
-</section>
-<section id="thread-placement">
-<h2>Thread placement<a class="headerlink" href="#thread-placement" title="Link to this heading">¶</a></h2>
-<p>A priority runs the thread <code class="docutils literal notranslate"><span class="pre">SCHED_FIFO</span></code>, which needs <code class="docutils literal notranslate"><span class="pre">CAP_SYS_NICE</span></code>
-(<code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">setcap</span> <span class="pre">cap_sys_nice+ep</span> <span class="pre">bin/camerad</span></code>) or a non-zero <code class="docutils literal notranslate"><span class="pre">RLIMIT_RTPRIO</span></code>. Out-of-range values fail
-startup. If the kernel refuses at runtime, the refusal is logged and the thread runs unplaced.</p>
 </section>
 <section id="fixed-values">
 <h2>Fixed values<a class="headerlink" href="#fixed-values" title="Link to this heading">¶</a></h2>
@@ -368,7 +354,6 @@ maximum pixel index is 2047. The Archon socket is tuned there for streaming, wit
             <ul>
 <li><a class="reference internal" href="#">Configuration</a><ul>
 <li><a class="reference internal" href="#readout-deadline">Readout deadline</a></li>
-<li><a class="reference internal" href="#thread-placement">Thread placement</a></li>
 <li><a class="reference internal" href="#fixed-values">Fixed values</a></li>
 </ul>
 </li>

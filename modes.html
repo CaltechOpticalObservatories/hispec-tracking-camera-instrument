@@ -334,6 +334,10 @@ pipelines never need selecting by hand.</p>
 <p>While autofetch or a freerun readout is streaming, the main Archon connection carries frames. Writes
 this module makes in that state, including <code class="docutils literal notranslate"><span class="pre">freerun</span></code>, <code class="docutils literal notranslate"><span class="pre">abort</span></code> and disabling autofetch, go over the
 controller’s control connection instead, so their replies are not lost behind frame data.</p>
+<p>Each acquisition runs on two threads, named so that <code class="docutils literal notranslate"><span class="pre">ps</span> <span class="pre">-L</span></code> and <code class="docutils literal notranslate"><span class="pre">top</span> <span class="pre">-H</span></code> show them: <code class="docutils literal notranslate"><span class="pre">camerad:acq</span></code>
+reads frames from the Archon and <code class="docutils literal notranslate"><span class="pre">camerad:proc</span></code> passes each one to shared memory and FITS. A counted
+<code class="docutils literal notranslate"><span class="pre">expose</span></code> starts a new pair and joins it before returning; freerun keeps one pair for the whole
+session.</p>
 <p><code class="docutils literal notranslate"><span class="pre">abort</span></code> during freerun returns once both threads have joined, so freerun can be restarted straight
 away.</p>
 <p>If the host falls behind and the controller overwrites frames before they are fetched, acquisition
